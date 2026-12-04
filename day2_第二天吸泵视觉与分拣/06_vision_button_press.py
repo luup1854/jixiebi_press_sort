@@ -1,36 +1,35 @@
 #!/usr/bin/env python3
-"""Day 2 - 实操 06：视觉识别颜色按压按钮（2 点快捷标定 + 任意移动自动跟随按压）。
+# Day 2 - 实操 06：视觉识别颜色按压按钮（2 点快捷标定 + 任意移动自动跟随按压）。
+#
+# 复用 05_hsv_4color_picker.py 保存的 day2_hsv_colors.json 颜色阈值。
+#
+# 用法（需要 VNC / 桌面环境）：
+#   DISPLAY=:0 python3 06_vision_button_press.py --teach --color red   # 2点快捷标定（约2分钟）
+#   DISPLAY=:0 python3 06_vision_button_press.py --hover --color red   # 上方(+30mm)试走验收对准
+#   DISPLAY=:0 python3 06_vision_button_press.py --color red           # 正式识别颜色并自动按压
+#   DISPLAY=:0 python3 06_vision_button_press.py --color green --once  # 按绿按钮 1 次后退出
+import argparse  # 导入命令行参数解析模块
+import json  # 导入 JSON 模块
+import math  # 导入数学模块，用于计算欧氏距离与旋转角
+import pathlib  # 导入路径模块
+import select  # 导入 select 模块，支持非阻塞终端回车
+import sys  # 导入系统模块
+import termios  # 导入终端控制模块
+import time  # 导入时间模块
 
-复用 05_hsv_4color_picker.py 保存的 day2_hsv_colors.json 颜色阈值。
+import cv2  # 导入 OpenCV 库
+import numpy as np  # 导入 NumPy 库
+from pymycobot.mycobot280 import MyCobot280  # 导入大象机器人 myCobot 280 控制类
 
-用法（需要 VNC / 桌面环境）：
-  DISPLAY=:0 python3 06_vision_button_press.py --teach --color red   # 2点快捷标定（约2分钟）
-  DISPLAY=:0 python3 06_vision_button_press.py --hover --color red   # 上方(+30mm)试走验收对准
-  DISPLAY=:0 python3 06_vision_button_press.py --color red           # 正式识别颜色并自动按压
-  DISPLAY=:0 python3 06_vision_button_press.py --color green --once  # 按绿按钮 1 次后退出
-"""
-import argparse
-import json
-import math
-import pathlib
-import select
-import sys
-import termios
-import time
-
-import cv2
-import numpy as np
-from pymycobot.mycobot280 import MyCobot280
-
-PORT = '/dev/ttyAMA0'
-BAUD = 1000000
+PORT = '/dev/ttyAMA0'  # 树莓派硬件串口路径
+BAUD = 1000000  # 280-Pi 版本固定串口波特率
 CAM_CANDIDATES = [
     '/dev/v4l/by-id/usb-Generic_USB_2.0_Camera_20220523-video-index0',
     0,
 ]
-DIR = pathlib.Path(__file__).resolve().parent
-HSV_FILE = DIR / 'day2_hsv_colors.json'
-CALIB_FILE = DIR / 'day2_vision_button.json'
+DIR = pathlib.Path(__file__).resolve().parent  # 当前脚本所在目录
+HSV_FILE = DIR / 'day2_hsv_colors.json'  # 复用 05 脚本生成的 HSV 配置文件
+CALIB_FILE = DIR / 'day2_vision_button.json'  # 保存 2 点相似变换标定结果
 
 
 def flush_stdin():
@@ -89,7 +88,7 @@ def countdown(seconds, message):
 
 def detect_color_target(frame, roi, ranges, min_area=350):
     rx, ry, rw, rh = roi
-    crop = frame[ry:ry + rh, rx:rx + rw]
+    crop = frame[ry:ry + rh, rx:rx + rw]  # 裁剪 ROI，屏蔽框外干扰
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
     mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
     for lo, hi in ranges:
@@ -110,7 +109,7 @@ def detect_color_target(frame, roi, ranges, min_area=350):
         if best is None or area > best['area']:
             bx, by, bw, bh = cv2.boundingRect(cnt)
             best = {
-                'pixel': [float(rx + cx), float(ry + cy)],
+                'pixel': [float(rx + cx), float(ry + cy)],  # 还原为整图坐标
                 'area': area,
                 'rect': (rx + bx, ry + by, bw, bh),
             }
@@ -118,7 +117,6 @@ def detect_color_target(frame, roi, ranges, min_area=350):
 
 
 def capture_target_pixel(cap, roi, ranges, title):
-    """实时预览，确认绿框套住目标按钮后按 Enter 记录连续 5 帧均值像素。"""
     win = title + ' (Enter=record, q=quit)'
     print(title + '：确认画面绿框稳定套住按钮、手移出画面后按 Enter 记录（q 退出）。', flush=True)
     flush_stdin()
@@ -166,15 +164,14 @@ def capture_target_pixel(cap, roi, ranges, title):
 
 
 def fit_similarity_2pts(p1_px, p1_xy, p2_px, p2_xy):
-    """由 2 组 (像素 -> 机械臂XY) 配对求解 2D 相似变换（比例尺 + 旋转角 + 平移）。"""
     du, dv = p2_px[0] - p1_px[0], p2_px[1] - p1_px[1]
     dx, dy = p2_xy[0] - p1_xy[0], p2_xy[1] - p1_xy[1]
     d_px = math.hypot(du, dv)
     d_mm = math.hypot(dx, dy)
     if d_px < 25.0 or d_mm < 25.0:
         raise ValueError('两点距离太近（像素 {:.1f}px，机械臂 {:.1f}mm），请把两点拉开 8~12 cm 重测'.format(d_px, d_mm))
-    scale = d_mm / d_px
-    theta = math.atan2(dy, dx) - math.atan2(dv, du)
+    scale = d_mm / d_px  # 毫米/像素比例尺
+    theta = math.atan2(dy, dx) - math.atan2(dv, du)  # 相机坐标系相对底座坐标系的旋转角
     return {
         'p1_px': p1_px,
         'p1_xy': p1_xy,
@@ -271,8 +268,8 @@ def do_teach(mc, cap, hsv_data, color_name):
 
     (px1, pose1), (px2, pose2) = pts
     sim = fit_similarity_2pts(px1, pose1['coords'][:2], px2, pose2['coords'][:2])
-    press_z = round((pose1['coords'][2] + pose2['coords'][2]) / 2.0, 2)
-    ref_rpy = [round(v, 2) for v in pose1['coords'][3:]]
+    press_z = round((pose1['coords'][2] + pose2['coords'][2]) / 2.0, 2)  # 取两点按压高度均值
+    ref_rpy = [round(v, 2) for v in pose1['coords'][3:]]  # 保留垂直按压姿态角
 
     payload = {
         'observe': observe,
@@ -303,8 +300,8 @@ def do_run(mc, cap, hsv_data, calib, color_name, hover_only=False, once=False, l
 
     win = 'Vision Button Press [{}] (q=quit)'.format(color_name.upper())
     rx, ry, rw, rh = roi
-    stable_pts = []
-    last_pressed_px = None
+    stable_pts = []  # 连续稳定帧缓存
+    last_pressed_px = None  # 上一次按压位置，用于防止原地重复狂按
     count = 0
 
     print('\n开始视觉{}（目标颜色：{}；按 q 退出）...'.format(
@@ -324,7 +321,7 @@ def do_run(mc, cap, hsv_data, calib, color_name, hover_only=False, once=False, l
                 cv2.rectangle(view, (x, y), (x + w, y + h), (0, 255, 0), 2)
                 cv2.circle(view, (int(u), int(v)), 4, (0, 0, 255), -1)
 
-                # 等按钮移开超过 15px 才触发下一次按压，避免原地重复狂按
+                # 必须把按钮挪开超过 15px 才触发下一次按压
                 if last_pressed_px is not None and math.hypot(u - last_pressed_px[0], v - last_pressed_px[1]) < 15.0:
                     cv2.putText(view, 'Move button >15px for next press (q=quit)',
                                 (10, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (0, 220, 255), 2)
@@ -345,6 +342,7 @@ def do_run(mc, cap, hsv_data, calib, color_name, hover_only=False, once=False, l
             if (cv2.waitKey(30) & 0xFF) in (ord('q'), 27):
                 break
 
+            # 连续 6 帧抖动 < 4px 确认手已撤离且目标静止
             if len(stable_pts) == 6:
                 arr = np.array(stable_pts, dtype=float)
                 if np.linalg.norm(arr.max(axis=0) - arr.min(axis=0)) < 4.0:
@@ -393,7 +391,7 @@ def do_run(mc, cap, hsv_data, calib, color_name, hover_only=False, once=False, l
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument('--teach', action='store_true', help='执行 2 点视觉快捷标定')
     parser.add_argument('--hover', action='store_true', help='仅移动到按钮正上方 +30mm 停留 2 秒验收对准')
     parser.add_argument('--color', default='red', choices=['red', 'green', 'blue', 'yellow'],

@@ -1,53 +1,52 @@
 #!/usr/bin/env python3
-"""Day 2 - 实操 08：自由移动视觉吸泵分拣入库（支持单红块 -> 四色四仓库全自动分拣）。
+# Day 2 - 实操 08：自由移动视觉吸泵分拣入库（支持单红块 -> 四色四仓库全自动分拣）。
+#
+# 流程：
+#   观察位拍照 -> 2 个 AprilTag 视角配准 -> ROI 内识别红/绿/蓝/黄方块 -> 5 点单应性矩阵换算 XY
+#   -> 正上方(+30mm) -> 下降吸附(BCM20) -> 竖直抬起 -> 回观察位 -> 放入对应颜色仓库(BCM21泄气) -> 回观察位继续分拣。
+#
+# 用法：
+#   DISPLAY=:0 python3 08_sort_4colors_run.py --preview                 # 仅预览识别与预测坐标，不动机械臂
+#   DISPLAY=:0 python3 08_sort_4colors_run.py --hover --colors red      # 红块上方(+30mm)试走验收对准
+#   DISPLAY=:0 python3 08_sort_4colors_run.py --colors red              # 阶段二：红块自由移动入红仓
+#   DISPLAY=:0 python3 08_sort_4colors_run.py                           # 阶段三：红/绿/蓝/黄四色四仓全自动连续分拣
+#   python3 08_sort_4colors_run.py --set-offset 4 0 0                   # 设置全局 XY/Z 偏置微调(mm)
+#   python3 08_sort_4colors_run.py --stop-pump                          # 紧急停泵泄气
+import argparse  # 导入命令行参数解析模块
+import json  # 导入 JSON 模块
+import math  # 导入数学模块
+import pathlib  # 导入路径模块
+import sys  # 导入系统模块
+import time  # 导入时间模块
 
-流程：
-  观察位拍照 -> 2 个 AprilTag 视角配准 -> ROI 内识别红/绿/蓝/黄方块 -> 5 点单应性矩阵换算 XY
-  -> 正上方(+30mm) -> 下降吸附(BCM20) -> 竖直抬起 -> 回观察位 -> 放入对应颜色仓库(BCM21泄气) -> 回观察位继续分拣。
+import cv2  # 导入 OpenCV 库
+import numpy as np  # 导入 NumPy 库
+import RPi.GPIO as GPIO  # 导入树莓派 GPIO 控制库
+from pymycobot.mycobot280 import MyCobot280  # 导入大象机器人 myCobot 280 控制类
 
-用法：
-  DISPLAY=:0 python3 08_sort_4colors_run.py --preview                 # 仅预览识别与预测坐标，不动机械臂
-  DISPLAY=:0 python3 08_sort_4colors_run.py --hover --colors red      # 红块上方(+30mm)试走验收对准
-  DISPLAY=:0 python3 08_sort_4colors_run.py --colors red              # 阶段二：红块自由移动入红仓
-  DISPLAY=:0 python3 08_sort_4colors_run.py                           # 阶段三：红/绿/蓝/黄四色四仓全自动连续分拣
-  python3 08_sort_4colors_run.py --set-offset 4 0 0                   # 设置全局 XY/Z 偏置微调(mm)
-  python3 08_sort_4colors_run.py --stop-pump                          # 紧急停泵泄气
-"""
-import argparse
-import json
-import math
-import pathlib
-import sys
-import time
-
-import cv2
-import numpy as np
-import RPi.GPIO as GPIO
-from pymycobot.mycobot280 import MyCobot280
-
-DIR = pathlib.Path(__file__).resolve().parent
-ROOT = DIR.parent
+DIR = pathlib.Path(__file__).resolve().parent  # 当前脚本目录
+ROOT = DIR.parent  # 项目根目录
 if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT))  # 将根目录加入搜索路径，复用 stage2_red_common
 
 from stage2_red_common import (  # noqa: E402
-    detect_red_cubes,
-    detect_tags,
-    predict_contact,
-    register_pixel,
-    safe_hover_z,
+    detect_red_cubes,  # ROI 内颜色轮廓检测
+    detect_tags,       # AprilTag 标签检测
+    predict_contact,   # 5 点单应性矩阵预测吸附坐标
+    register_pixel,    # 双标签 8 角点视角配准
+    safe_hover_z,      # 浮点安全的 +30mm 抬高计算
 )
 
-PORT = '/dev/ttyAMA0'
-BAUD = 1000000
-PUMP_PIN = 20
-VALVE_PIN = 21
+PORT = '/dev/ttyAMA0'  # 树莓派硬件串口路径
+BAUD = 1000000  # 280-Pi 版本固定串口波特率
+PUMP_PIN = 20   # BCM20：真空吸泵（低电平开启）
+VALVE_PIN = 21  # BCM21：泄气阀（低电平泄气）
 CAM_CANDIDATES = [
     '/dev/v4l/by-id/usb-Generic_USB_2.0_Camera_20220523-video-index0',
     0,
 ]
-SETUP_FILE = DIR / 'day2_sort_setup.json'
-MODEL_FILE = DIR / 'day2_sort_model.json'
+SETUP_FILE = DIR / 'day2_sort_setup.json'  # 观察位、标签与仓库位置配置
+MODEL_FILE = DIR / 'day2_sort_model.json'  # 5 点单应性标定模型
 
 COLOR_ORDER = ['red', 'green', 'blue', 'yellow']
 COLOR_CN = {'red': '红色', 'green': '绿色', 'blue': '蓝色', 'yellow': '黄色'}
@@ -116,7 +115,6 @@ def countdown(seconds, message):
 
 
 def detect_all_colors(frame, setup, active_colors):
-    """在 ROI 内检测所有启用的颜色方块，返回按面积降序排列的候选列表。"""
     roi = setup['roi']
     results = []
     for cname in active_colors:
@@ -125,7 +123,7 @@ def detect_all_colors(frame, setup, active_colors):
             continue
         items = detect_red_cubes(frame, roi, ranges, area_bounds=(300, 12000))
         for item in items:
-            if item['usable']:
+            if item['usable']:  # 仅保留面积、长宽比、填充率均合格的方块
                 item['color'] = cname
                 results.append(item)
     results.sort(key=lambda x: x['area'], reverse=True)
@@ -161,7 +159,7 @@ def draw_frame(frame, setup, model, found_tags, candidates, status=''):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument('--colors', nargs='+', choices=COLOR_ORDER,
                         help='只分拣指定颜色（默认启用所有已示教仓库的颜色）')
     parser.add_argument('--preview', action='store_true', help='仅实时预览识别与坐标预测，不移动机械臂')
@@ -186,7 +184,7 @@ def main():
     model = json.loads(MODEL_FILE.read_text(encoding='utf-8'))
 
     if args.set_offset is not None:
-        model['offset_mm'] = [round(v, 2) for v in args.set_offset]
+        model['offset_mm'] = [round(v, 2) for v in args.set_offset]  # 保存全局偏置微调
         MODEL_FILE.write_text(json.dumps(model, indent=2, ensure_ascii=False), encoding='utf-8')
         print('已更新全局偏置 offset_mm = {} mm'.format(model['offset_mm']))
         return
@@ -233,6 +231,7 @@ def main():
             elif candidates:
                 top = candidates[0]
                 try:
+                    # 1) 双标签 8 角点视角配准；2) 5 点单应性矩阵换算坐标 + 凸包边界校验
                     px_reg, _err, shift = register_pixel(cur_corners, ref_corners, top['pixel'])
                     contact, _dist, inside = predict_contact(model, px_reg)
                     if not inside:
@@ -250,6 +249,7 @@ def main():
                         if len(stable_buf) > 6:
                             stable_buf.pop(0)
                         status = 'Locking {} {}/6...'.format(top['color'].upper(), len(stable_buf))
+                        # 连续 6 帧颜色一致且位置抖动 < 4.5px 才执行抓取
                         if len(stable_buf) == 6 and len({x[0] for x in stable_buf}) == 1:
                             pts = np.array([x[1] for x in stable_buf], dtype=float)
                             if np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)) < 4.5:

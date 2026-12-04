@@ -1,53 +1,51 @@
 #!/usr/bin/env python3
-"""Day 1 - 实操 09：多关节协同招手 + 点头致意 + 快节奏灯光机械臂跳舞。
+# Day 1 - 实操 09：多关节协同招手 + 点头致意 + 快节奏灯光机械臂跳舞。
+#
+# 用法：
+#   python3 09_wave_and_dance.py          # 完整演示：招手打招呼 + 快节奏灯光舞蹈
+#   python3 09_wave_and_dance.py --wave   # 只演示招手打招呼
+#   python3 09_wave_and_dance.py --dance  # 只演示灯光舞蹈
+import argparse  # 导入命令行参数解析模块
+import time  # 导入时间模块，用于控制舞蹈节拍停留时间
 
-用法：
-  python3 09_wave_and_dance.py          # 完整演示：招手打招呼 + 快节奏灯光舞蹈
-  python3 09_wave_and_dance.py --wave   # 只演示招手打招呼
-  python3 09_wave_and_dance.py --dance  # 只演示灯光舞蹈
-"""
-import argparse
-import time
+from pymycobot.mycobot280 import MyCobot280  # 导入大象机器人 myCobot 280 控制类
 
-from pymycobot.mycobot280 import MyCobot280
-
-PORT = '/dev/ttyAMA0'
-BAUD = 1000000
+PORT = '/dev/ttyAMA0'  # 树莓派硬件串口路径
+BAUD = 1000000  # 280-Pi 版本固定串口波特率
 
 
 def move_pose(mc, angles, speed, wait_sec, color=None, desc=''):
-    if desc:
+    if desc:  # 若提供了动作说明则打印到终端
         print('  -> {}'.format(desc))
-    if color is not None:
+    if color is not None:  # 若指定了 RGB 颜色则同步变色
         mc.set_color(*color)
-    mc.send_angles(angles, speed)
-    time.sleep(wait_sec)
+    mc.send_angles(angles, speed)  # 下发 6 关节目标角度与速度
+    time.sleep(wait_sec)  # 按节拍等待指定秒数，控制舞蹈节奏
 
 
 def do_wave(mc):
     print('\n=== 1. 招手打招呼 & 点头致意 ===')
-    move_pose(mc, [0, 0, 0, 0, 0, 0], 40, 2.0, (0, 200, 255), '立正归零')
-    # 利落抬臂面向前方
-    move_pose(mc, [0, -15, -25, 10, 0, 0], 60, 1.0, (0, 255, 120), '抬臂准备招手')
+    move_pose(mc, [0, 0, 0, 0, 0, 0], 40, 2.0, (0, 200, 255), '立正归零')  # 起势归零用中等速度 40
+    move_pose(mc, [0, -15, -25, 10, 0, 0], 60, 1.0, (0, 255, 120), '抬臂准备招手')  # 利落抬臂
 
-    # 快节奏左右摆腕招手 3 次
+    # 快节奏左右摆腕（J5 ±38°）招手 3 次
     for i in range(1, 4):
         print('  招手第 {} 次...'.format(i))
-        move_pose(mc, [0, -15, -25, 10, 38, 0], 80, 0.42, (255, 200, 0))
-        move_pose(mc, [0, -15, -25, 10, -38, 0], 80, 0.42, (0, 255, 200))
+        move_pose(mc, [0, -15, -25, 10, 38, 0], 80, 0.42, (255, 200, 0))   # 腕部右摆
+        move_pose(mc, [0, -15, -25, 10, -38, 0], 80, 0.42, (0, 255, 200))  # 腕部左摆
 
-    # 轻快点头致意 2 次
+    # 轻快点头（J4 俯仰）致意 2 次
     move_pose(mc, [0, -15, -25, 10, 0, 0], 65, 0.55, (0, 255, 0), '回正')
     for _ in range(2):
-        move_pose(mc, [0, -15, -25, 45, 0, 0], 75, 0.48, (255, 80, 180), '点头')
-        move_pose(mc, [0, -15, -25, 5, 0, 0], 75, 0.48, (80, 180, 255))
+        move_pose(mc, [0, -15, -25, 45, 0, 0], 75, 0.48, (255, 80, 180), '点头')  # 低头
+        move_pose(mc, [0, -15, -25, 5, 0, 0], 75, 0.48, (80, 180, 255))           # 抬头
 
 
 def do_dance(mc):
     print('\n=== 2. 快节奏灯光机械臂舞蹈（学生可修改下方动作列表自编舞蹈！） ===')
-    # 每个动作：(6个关节角, 速度 0~100, 节拍停留秒数, RGB颜色, 动作说明)
+    # 每个关键帧格式：(6个关节角, 速度 0~100, 节拍停留秒数, RGB颜色, 动作说明)
     choreography = [
-        # 起势
+        # 起势：中等速度稳妥归零
         ([0, 0, 0, 0, 0, 0], 45, 1.4, (255, 255, 255), '起势归零'),
 
         # 第一段：左右卡点摇摆（4 拍）
@@ -74,38 +72,38 @@ def do_dance(mc):
         ([25, -25, -20, 10, 40, -40], 85, 0.45, (255, 255, 0), '高潮快切 L2'),
         ([-25, -25, -20, 10, -40, 40], 85, 0.45, (0, 255, 80), '高潮快切 R2'),
 
-        # 结尾定格亮相 + 鞠躬致谢 + 安全归零
+        # 结尾定格亮相 + 鞠躬致谢 + 慢速安全归零
         ([0, -25, 30, -25, 0, 0], 70, 0.85, (255, 255, 255), '后仰定格亮相'),
         ([0, 20, -45, 45, 0, 0], 60, 0.95, (255, 100, 180), '鞠躬致谢'),
         ([0, 0, 0, 0, 0, 0], 40, 2.0, (0, 255, 0), '舞蹈结束，安全归零'),
     ]
-    for angles, speed, wait_sec, color, desc in choreography:
+    for angles, speed, wait_sec, color, desc in choreography:  # 依次执行每个舞蹈关键帧
         move_pose(mc, angles, speed, wait_sec, color, desc)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--wave', action='store_true', help='只演示招手与点头')
-    parser.add_argument('--dance', action='store_true', help='只演示灯光舞蹈')
-    args = parser.parse_args()
+    parser = argparse.ArgumentParser()  # 创建参数解析器
+    parser.add_argument('--wave', action='store_true', help='只演示招手与点头')  # 只招手开关
+    parser.add_argument('--dance', action='store_true', help='只演示灯光舞蹈')  # 只跳舞开关
+    args = parser.parse_args()  # 解析参数
 
-    mc = MyCobot280(PORT, BAUD)
+    mc = MyCobot280(PORT, BAUD)  # 连接机械臂串口
     try:
         if args.wave:
-            do_wave(mc)
+            do_wave(mc)  # 只跳招手部分
             move_pose(mc, [0, 0, 0, 0, 0, 0], 40, 2.0, (0, 255, 0), '安全归零')
         elif args.dance:
-            do_dance(mc)
+            do_dance(mc)  # 只跳舞蹈部分
         else:
-            do_wave(mc)
-            do_dance(mc)
+            do_wave(mc)   # 默认完整表演：先招手
+            do_dance(mc)  # 再跳舞
         print('\n表演完成！')
     except KeyboardInterrupt:
-        mc.stop()
+        mc.stop()  # 按 Ctrl+C 立刻急停
         print('\n用户中断，已停止运动。')
     finally:
-        mc.close()
+        mc.close()  # 关闭串口释放资源
 
 
 if __name__ == '__main__':
-    main()
+    main()  # 程序入口

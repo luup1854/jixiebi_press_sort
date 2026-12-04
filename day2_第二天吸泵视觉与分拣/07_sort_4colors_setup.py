@@ -1,54 +1,54 @@
 #!/usr/bin/env python3
-"""Day 2 - 实操 07：AprilTag 视角配准 + 四色仓库示教 + 5 点平面标定（红块 → 四色四仓统一配置）。
+# Day 2 - 实操 07：AprilTag 视角配准 + 四色仓库示教 + 5 点平面标定（红块 → 四色四仓统一配置）。
+#
+# 特点：
+#   1. 直接复用 05_hsv_4color_picker.py 保存的 ROI 与红/绿/蓝/黄 HSV 阈值；
+#   2. 可先用 --colors red 跑通阶段二（红块自由移动入红仓）；
+#   3. 扩展四色四仓时，只需加 --add-bins green blue yellow 补录 3 个仓库放置位，
+#      无需重新采 5 点标定（四色小方块等高 30mm，共用同一份单应性矩阵！）。
+#
+# 用法：
+#   DISPLAY=:0 python3 07_sort_4colors_setup.py --colors red                  # 先只配红块 + 5点标定
+#   DISPLAY=:0 python3 07_sort_4colors_setup.py --add-bins green blue yellow  # 补录绿/蓝/黄仓库位（复用5点模型）
+#   DISPLAY=:0 python3 07_sort_4colors_setup.py                               # 一次配齐四色 + 5点标定
+import argparse  # 导入命令行参数解析模块
+import json  # 导入 JSON 模块
+import pathlib  # 导入路径模块
+import select  # 导入 select 模块
+import sys  # 导入系统模块
+import termios  # 导入终端控制模块
+import time  # 导入时间模块
 
-特点：
-  1. 直接复用 05_hsv_4color_picker.py 保存的 ROI 与红/绿/蓝/黄 HSV 阈值；
-  2. 可先用 --colors red 跑通阶段二（红块自由移动入红仓）；
-  3. 扩展四色四仓时，只需加 --add-bins green blue yellow 补录 3 个仓库放置位，
-     无需重新采 5 点标定（四色小方块等高 30mm，共用同一份单应性矩阵！）。
+import cv2  # 导入 OpenCV 库
+import numpy as np  # 导入 NumPy 库
+from pymycobot.mycobot280 import MyCobot280  # 导入大象机器人 myCobot 280 控制类
 
-用法：
-  DISPLAY=:0 python3 07_sort_4colors_setup.py --colors red                  # 先只配红块 + 5点标定
-  DISPLAY=:0 python3 07_sort_4colors_setup.py --add-bins green blue yellow  # 补录绿/蓝/黄仓库位（复用5点模型）
-  DISPLAY=:0 python3 07_sort_4colors_setup.py                               # 一次配齐四色 + 5点标定
-"""
-import argparse
-import json
-import pathlib
-import select
-import sys
-import termios
-import time
-
-import cv2
-import numpy as np
-from pymycobot.mycobot280 import MyCobot280
-
-DIR = pathlib.Path(__file__).resolve().parent
-ROOT = DIR.parent
+DIR = pathlib.Path(__file__).resolve().parent  # 当前脚本目录
+ROOT = DIR.parent  # 项目根目录
 if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT))  # 将根目录加入模块搜索路径，复用 stage2_red_common
 
 from stage2_red_common import (  # noqa: E402
-    DEFAULT_TAG_DICT,
-    detect_red_cubes,
-    detect_tags,
-    fit_planar_model,
-    register_pixel,
+    DEFAULT_TAG_DICT,   # 默认 AprilTag 字典名 (DICT_APRILTAG_36h11)
+    detect_red_cubes,   # ROI 内色块轮廓检测函数
+    detect_tags,        # AprilTag 检测函数
+    fit_planar_model,   # 5 点平面单应性矩阵拟合函数
+    register_pixel,     # 双标签 8 角点视角配准函数
 )
 
-PORT = '/dev/ttyAMA0'
-BAUD = 1000000
+PORT = '/dev/ttyAMA0'  # 树莓派硬件串口路径
+BAUD = 1000000  # 280-Pi 版本固定串口波特率
 CAM_CANDIDATES = [
     '/dev/v4l/by-id/usb-Generic_USB_2.0_Camera_20220523-video-index0',
     0,
 ]
-HSV_FILE = DIR / 'day2_hsv_colors.json'
-SETUP_FILE = DIR / 'day2_sort_setup.json'
-MODEL_FILE = DIR / 'day2_sort_model.json'
+HSV_FILE = DIR / 'day2_hsv_colors.json'    # 05 脚本生成的 HSV 配置文件
+SETUP_FILE = DIR / 'day2_sort_setup.json'  # 分拣配置与仓库示教文件
+MODEL_FILE = DIR / 'day2_sort_model.json'  # 5 点单应性标定模型文件
 
 COLOR_ORDER = ['red', 'green', 'blue', 'yellow']
 COLOR_CN = {'red': '红色', 'green': '绿色', 'blue': '蓝色', 'yellow': '黄色'}
+# “骰子 5 点”标定位置说明（1 中心 + 4 角）
 CALIB_POINTS = [
     ('P1', '中心（取料区正中间）'),
     ('P2', '左上角（红盒下方，不要挡住 AprilTag）'),
@@ -247,7 +247,7 @@ def step_5point_calib(mc, cap, setup, calib_color):
                 view = frame.copy()
                 rx, ry, rw, rh = roi
                 cv2.rectangle(view, (rx, ry), (rx + rw, ry + rh), (255, 190, 0), 2)
-                for tid, c_pts in found.items():
+                for _tid, c_pts in found.items():
                     cv2.polylines(view, [c_pts.astype(np.int32)], True, (255, 90, 0), 2)
                 if usable:
                     box = cv2.boxPoints(usable[0]['box']).astype(np.int32)
@@ -271,6 +271,7 @@ def step_5point_calib(mc, cap, setup, calib_color):
                     if not ready:
                         print('  当前未同时检测到 2 个标签和方块，请调整后再按 Enter。')
                         continue
+                    # 用双标签 8 角点把当前像素配准回标准参考视角
                     px_reg, reproj_err, shift = register_pixel(cur_corners, ref_corners, usable[0]['pixel'])
                     print('  {} 像素已记录：配准后=({:.2f}, {:.2f})，残差={:.2f}px，视角补偿={:.1f}px'.format(
                         pname, px_reg[0], px_reg[1], reproj_err, shift))
@@ -289,7 +290,7 @@ def step_5point_calib(mc, cap, setup, calib_color):
         points[pname] = {'px_reg': px_reg, 'pose': pose}
         print('  {} 吸附坐标已保存：coords = {}'.format(pname, pose['coords']))
 
-        # 每采完一点先落盘，断电也不丢进度
+        # 每采完一点立刻写盘保存，防止意外断电丢失进度
         SETUP_FILE.write_text(json.dumps(setup, indent=2, ensure_ascii=False), encoding='utf-8')
 
         countdown(3, '请继续扶稳，即将锁定当前位置')
@@ -304,7 +305,7 @@ def step_5point_calib(mc, cap, setup, calib_color):
     existing_offset = None
     if MODEL_FILE.exists():
         existing_offset = json.loads(MODEL_FILE.read_text(encoding='utf-8')).get('offset_mm')
-    model = fit_planar_model(setup, existing_offset=existing_offset)
+    model = fit_planar_model(setup, existing_offset=existing_offset)  # 拟合 3x3 单应性矩阵
     MODEL_FILE.write_text(json.dumps(model, indent=2, ensure_ascii=False), encoding='utf-8')
 
     print('\n=== 5 点平面单应性标定完成！ ===')
@@ -316,7 +317,7 @@ def step_5point_calib(mc, cap, setup, calib_color):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument('--colors', nargs='+', choices=COLOR_ORDER, default=COLOR_ORDER,
                         help='要配置的颜色列表（例：--colors red 或默认四色）')
     parser.add_argument('--add-bins', nargs='+', choices=COLOR_ORDER,
