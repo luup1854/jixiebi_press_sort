@@ -1,0 +1,53 @@
+{
+  "vision": {
+    "camera": 0,
+    "width": 640,
+    "height": 480,
+    "red_ranges": [
+      [
+        [
+          0,
+          150,
+          100
+        ],
+        [
+          10,
+          255,
+          255
+        ]
+      ],
+      [
+        [
+          164,
+          150,
+          100
+        ],
+        [
+          179,
+          255,
+          255
+        ]
+      ]
+    ],
+    "min_area": 150
+  },
+  "robot": {
+    "port": "/dev/ttyAMA0",
+    "baud": 1000000,
+    "speed": 10
+  },
+  "site": {
+    "mounting": "wrist_fixed_observe",
+    "block_height_mm": 15,
+    "safe_z_mm": null,
+    "workspace_min_mm": null,
+    "workspace_max_mm": null,
+    "tool_and_paths_checked": false
+  },
+  "pump": {
+    "profile": "pump_valve_active_low",
+    "pump_bcm": 20,
+    "valve_bcm": 21,
+    "wiring_verified": true
+  }
+}

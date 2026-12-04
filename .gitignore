@@ -1,0 +1,18 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime lock files & logs
+*.lock
+.*.lock
+logs/
+
+# Transient robot hold state
+data/*/possibly_holding.json
+data/possibly_holding.json
+
+# OS / Editor
+.DS_Store
+*.swp
+*~

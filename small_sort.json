@@ -1,0 +1,40 @@
+{
+  "vision": {
+    "camera": "/dev/v4l/by-id/usb-Generic_USB_2.0_Camera_20220523-video-index0",
+    "width": 640,
+    "height": 480,
+    "require_tags": false,
+    "roi": null,
+    "hsv": {},
+    "area_px": {},
+    "max_aspect": 1.45,
+    "min_fill": 0.73,
+    "close_px": 3,
+    "slot_radius_px": 8,
+    "view_shift_px": 3
+  },
+  "robot": {
+    "port": "/dev/ttyAMA0",
+    "baud": 1000000,
+    "speed": 10
+  },
+  "site": {
+    "mode": null,
+    "mounting": null,
+    "blocks_mm": {
+      "red": {"size": [null, null, 30], "plane": "A"},
+      "green": {"size": [null, null, 30], "plane": "A"},
+      "blue": {"size": [null, null, 30], "plane": "A"},
+      "yellow": {"size": [null, null, 30], "plane": "A"}
+    },
+    "bin_height_mm": 60,
+    "workspace_min_mm": null,
+    "workspace_max_mm": null
+  },
+  "pump": {
+    "profile": "pump_valve_active_low",
+    "pump_bcm": 20,
+    "valve_bcm": 21,
+    "wiring_verified": true
+  }
+}
