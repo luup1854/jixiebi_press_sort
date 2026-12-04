@@ -61,6 +61,9 @@ def open_camera():
 def record_observe_with_preview(mc):
     cap = open_camera()
     win = '1/3 Observe Pose Preview (Enter=record, q=quit)'
+    if cap is not None:
+        cv2.namedWindow(win, cv2.WINDOW_NORMAL)  # 允许窗口自由缩放
+        cv2.resizeWindow(win, 960, 720)  # 放大预览窗口至 960x720
     print('1/3 观察位：已打开相机预览。拖动到合适观察位并扶稳后，在画面或终端按 Enter 记录（q 退出）。', flush=True)
     flush_stdin()
     try:

@@ -118,6 +118,8 @@ def detect_color_target(frame, roi, ranges, min_area=350):
 
 def capture_target_pixel(cap, roi, ranges, title):
     win = title + ' (Enter=record, q=quit)'
+    cv2.namedWindow(win, cv2.WINDOW_NORMAL)  # 允许窗口缩放
+    cv2.resizeWindow(win, 960, 720)  # 放大标定采点窗口至 960x720
     print(title + '：确认画面绿框稳定套住按钮、手移出画面后按 Enter 记录（q 退出）。', flush=True)
     flush_stdin()
     rx, ry, rw, rh = roi
@@ -198,6 +200,8 @@ def do_teach(mc, cap, hsv_data, color_name):
 
     print('\n=== 步骤 1/3：确认观察位 ===')
     win = 'Observe Preview (Enter=keep current, m=release & drag, q=quit)'
+    cv2.namedWindow(win, cv2.WINDOW_NORMAL)  # 允许窗口缩放
+    cv2.resizeWindow(win, 960, 720)  # 放大观察位预览窗口至 960x720
     print('已打开实时预览：按 Enter 直接沿用当前姿态为观察位；按 m 松电手动重摆；按 q 退出。')
     flush_stdin()
     mode = None
@@ -299,6 +303,8 @@ def do_run(mc, cap, hsv_data, calib, color_name, hover_only=False, once=False, l
     wait_until_stopped(mc)
 
     win = 'Vision Button Press [{}] (q=quit)'.format(color_name.upper())
+    cv2.namedWindow(win, cv2.WINDOW_NORMAL)  # 允许窗口缩放
+    cv2.resizeWindow(win, 960, 720)  # 放大视觉按压监控窗口至 960x720
     rx, ry, rw, rh = roi
     stable_pts = []  # 连续稳定帧缓存
     last_pressed_px = None  # 上一次按压位置，用于防止原地重复狂按

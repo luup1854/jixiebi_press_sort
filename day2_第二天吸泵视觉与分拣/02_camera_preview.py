@@ -57,6 +57,8 @@ def detect_apriltags(frame):
 def main():
     cap = open_camera()  # 打开 USB 摄像头
     win = 'Day2 Camera & AprilTag Preview (s=save, q=quit)'  # 预览窗口标题
+    cv2.namedWindow(win, cv2.WINDOW_NORMAL)  # 允许窗口自由缩放
+    cv2.resizeWindow(win, 960, 720)  # 放大窗口至 960x720 方便演示观看
     save_path = pathlib.Path(__file__).resolve().parent / 'camera_check.jpg'  # 截图保存路径
     try:
         while True:

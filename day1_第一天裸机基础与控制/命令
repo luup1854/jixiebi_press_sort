@@ -1,0 +1,57 @@
+Ran list Day 1 directory files
+
+第一天的代码全部在 [day1_第一天裸机基础与控制](file:///home/er/Desktop/能源比赛内容/讲课按压和分拣/day1_第一天裸机基础与控制) 目录里，先进入目录：
+
+```bash
+cd '/home/er/Desktop/能源比赛内容/讲课按压和分拣/day1_第一天裸机基础与控制'
+export PYTHONDONTWRITEBYTECODE=1
+```
+
+---
+
+### `01`～`11` 全部运行命令（按编号顺序）
+
+```bash
+# 01 释放全部舵机（松电，运行前先双手扶稳机械臂！）
+python3 01_release_servos.py            # 无阻尼松电（默认，拖动最轻）
+python3 01_release_servos.py --damped   # 带阻尼松电（对比手感）
+
+# 02 使能全部舵机（原地锁定当前姿态，不回零）
+python3 02_focus_servos.py
+
+# 03 机械臂与系统体检（只读，不产生运动）
+python3 03_check_env.py
+
+# 04 末端 Atom RGB 变色灯（七彩流水 + 红蓝闪烁 + 红色心跳灯）
+python3 04_rgb_led.py
+
+# 05 安全归零 + 读角/坐标 + 松电手掰认识 J1~J6
+python3 05_go_zero_and_read.py          # 安全归零 [0,0,0,0,0,0] 并打印角度和坐标
+python3 05_go_zero_and_read.py --drag   # 扶稳松电手掰，实时刷新 J1~J6 角度（Ctrl+C 自动锁定）
+
+# 06 单关节运动（依次演示 J1~J6 正转/反转/回 0 并同步变色）
+python3 06_single_joint.py
+
+# 07 J1~J6 六轴实时滑块控制面板（需在 VNC/桌面环境运行，拖动滑块真机实时跟随）
+DISPLAY=:0 python3 07_joint_sliders.py
+
+# 08 基座 XYZ 三轴方向演示 + 空中画爱心
+python3 08_xyz_axes_and_heart.py           # 默认：沿 +X、+Y、+Z 各走 30mm
+python3 08_xyz_axes_and_heart.py --step 40 # 自定义步长（例：40mm）
+python3 08_xyz_axes_and_heart.py --heart   # 亮粉红灯在空中画一颗爱心
+
+# 09 招手打招呼 + 快节奏灯光跳舞
+python3 09_wave_and_dance.py          # 完整演示（招手 + 跳舞）
+python3 09_wave_and_dance.py --wave   # 只演示招手与点头
+python3 09_wave_and_dance.py --dance  # 只演示快节奏灯光舞蹈
+
+# 10 无视觉定点模仿按按钮 —— 示教命令（先扶稳，按 Enter 记待机位与按钮按下位）
+python3 10_button_press_teach.py                # 示教单按钮
+python3 10_button_press_teach.py --two-buttons  # 示教双按钮（按钮1 + 按钮2）
+
+# 11 无视觉定点模仿按按钮 —— 执行命令（示教完保持扶稳直接跑，自动先锁定再执行）
+python3 11_button_press_run.py              # 默认：已示教按钮各按 1 次
+python3 11_button_press_run.py --repeat 2   # 每个按钮连续按 2 次
+```
+
+> 课堂上一般先跑 `03` 体检，再跑 `01`/`02` 体验松电锁定，然后顺着 `04` → `11` 往后走。

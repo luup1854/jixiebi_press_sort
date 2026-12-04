@@ -1,18 +1,10 @@
-#!/usr/bin/env python3
-# Day 1 - 实操 01：释放全部舵机（松电，用于手扶拖动示教）。
-#
-# 用法：
 #   python3 01_release_servos.py           # 默认：3秒倒计时后无阻尼松电（拖动最轻）
 #   python3 01_release_servos.py --damped  # 带默认阻尼松电（可对比两种手感）
 import argparse  # 导入命令行参数解析模块，用于支持 --damped 参数
 import time  # 导入时间模块，用于倒计时和等待指令生效
-
 from pymycobot.mycobot280 import MyCobot280  # 导入大象机器人 myCobot 280 控制类
-
 PORT = '/dev/ttyAMA0'  # 树莓派与末端 Atom 通信的内部硬件串口设备路径
 BAUD = 1000000  # 280-Pi 版本固定串口波特率为 1000000（M5 版为 115200）
-
-
 def main():
     # 创建命令行参数解析器，说明文档自动取自文件顶部注释
     parser = argparse.ArgumentParser()
@@ -20,7 +12,6 @@ def main():
     parser.add_argument('--damped', action='store_true', help='保留默认阻尼，不传 release_all_servos(1)')
     # 解析终端传入的参数
     args = parser.parse_args()
-
     # 实例化机械臂对象，建立与 /dev/ttyAMA0 的串口连接
     mc = MyCobot280(PORT, BAUD)
     try:
@@ -41,7 +32,6 @@ def main():
             # 传入参数 1 为无阻尼松电，拖动示教时手感最轻盈
             result = mc.release_all_servos(1)
             mode_text = '无阻尼松电 release_all_servos(1)'
-
         mc.set_color(255, 180, 0)  # 将末端 Atom 灯板设为黄色，提示当前处于松电自由态
         time.sleep(0.3)  # 等待灯光指令生效
         print('已发送 {}，返回={}'.format(mode_text, result))  # 打印松电模式及接口返回值
@@ -52,8 +42,6 @@ def main():
     finally:
         # 无论是否发生异常，最后都必须关闭串口释放资源
         mc.close()
-
-
 if __name__ == '__main__':
     # 仅当本脚本被直接运行时才执行 main()
     main()
