@@ -16,3 +16,11 @@ data/possibly_holding.json
 .DS_Store
 *.swp
 *~
+
+# Large official manual PDF (40MB)
+myCobot-280-Pi-Gitbook-CN-202309(2).pdf
+
+# Day1/Day2 runtime teach & calibration outputs
+day1_*/button_positions.json
+day2_*/day2_*.json
+day2_*/camera_check.jpg
